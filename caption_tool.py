@@ -4,33 +4,39 @@ from pathlib import Path
 from PIL import Image,ImageTk
 
 def pick_folder():
-    global current_index
+    global current_index,current_photo
     folder = filedialog.askdirectory()
-    if folder:
-        selected_folder.set(folder)
-        path = Path(folder)
-        images_files.clear()
-        current_index = 0
-        for image in sorted(path.iterdir()):
-            if image.is_file() and image.suffix.lower() in SUPPORTED_EXTS:
-                images_files.append(image)
-        if len(images_files) != 0:
-            progress_text.set(f"{current_index + 1} of {len(images_files)}")
-        else:
-            progress_text.set("images not found in folder")
-        show_image()
+    if not folder:
+        return
+    selected_folder.set(folder)
+    path = Path(folder)
+    images_files.clear()
+    current_index = 0
+    for image in sorted(path.iterdir()):
+        if image.is_file() and image.suffix.lower() in SUPPORTED_EXTS:
+            images_files.append(image)
+    update_progress()
+    if not images_files:
+        image_label.config(image="")
+        current_photo = None
+        caption_box.delete("1.0", END)
+        status_text.set("")
+        return
+    show_image()
 
 def show_image():
     global current_photo
-    if not images_files:
-        image_label.config(image="")
-        return
     img_path = images_files[current_index]
-    img = Image.open(img_path)
-    img.thumbnail((550,450))
-    current_photo = ImageTk.PhotoImage(img)
-    image_label.config(image = current_photo)
-
+    try:
+        with Image.open(img_path) as img:
+            img.thumbnail((550,450))
+            current_photo = ImageTk.PhotoImage(img.copy())
+        image_label.config(image = current_photo)
+    except (OSError,ValueError) as error:
+        image_label.config(image="")
+        current_photo = None
+        status_text.set(f"cannot load image {img_path.name}")
+        return
     #auto load exisiting txt file
     caption_box.delete("1.0",END)
     txt_path = img_path.with_suffix(".txt")
@@ -41,7 +47,7 @@ def prev_image(event=None):
     global current_index
     if images_files and current_index > 0:
         current_index -= 1
-        progress_text.set(f"{current_index + 1} of {len(images_files)}")
+        update_progress()
         show_image()
     
 
@@ -49,7 +55,7 @@ def next_image(event=None):
     global current_index
     if images_files and current_index < len(images_files) - 1:
         current_index += 1
-        progress_text.set(f"{current_index + 1} of {len(images_files)}")
+        update_progress()
         show_image()
 
 def save_caption(event=None):
@@ -65,6 +71,11 @@ def save_caption(event=None):
     txt_path.write_text(caption,encoding = "utf-8")
     status_text.set(f"saved {txt_path.name}")
 
+def update_progress():
+    if images_files:
+        progress_text.set(f"{current_index + 1} of {len(images_files)}")
+    else:
+        progress_text.set("images not found in folder")
 
 root = Tk()
 root.title("Caption tool")
